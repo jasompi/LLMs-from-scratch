@@ -28,6 +28,10 @@ dependencies = [
   "pandas>=2.2.1",
   "pip>=25.0.1",
   "pytest>=8.3.5",
+  "mlx>=0.29.0",
+  "mlx-lm>=0.27.1",
+  "mlx-vlm>=0.3.3",
+  "mlx-data>=0.1.0",
 ]
 
 [tool.uv.sources]
