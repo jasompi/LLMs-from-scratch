@@ -1,8 +1,18 @@
 import argparse
 import mlx.core as mx
-from model import GPTModel, create_gpt_model
+from mlx.model import GPTModel, create_gpt_model
 import tiktoken
 from typing import Tuple, Optional
+
+def generate_text_simple(model, idx, max_new_tokens, context_size):
+    for _ in range(max_new_tokens):
+        idx_cond = idx[:, -context_size:]
+        logits = model(idx_cond)
+        logits = logits[:, -1, :]  
+        probas = mx.softmax(logits, axis=-1)  # (batch, vocab_size)
+        idx_next = mx.argmax(probas, axis=-1, keepdims=True)  # (batch, 1)
+        idx = mx.concatenate([idx, idx_next], axis=1)  # (batch, n_tokens+1)
+    return idx
 
 def topk(x: mx.array, top_k: int, axis: int = -1) -> Tuple[mx.array, mx.array]:
     """
