@@ -1,12 +1,12 @@
 import argparse
-from dataloader import create_mlx_dataloader
+from dataloader import create_gpt_dataloader
 from datetime import datetime
 from functools import partial
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 import mlx.utils as utils
-from model import GPTModel
+from model import GPTModel, GPTConfig
 import tiktoken
 import time
 from typing import Optional, Any
@@ -201,7 +201,7 @@ def main() -> None:
         "qkv_bias": False           # Query-key-value bias
     }
 
-    model = GPTModel(GPT_CONFIG_124M)
+    model = GPTModel(GPTConfig.from_dict(GPT_CONFIG_124M))
 
     # Load pretrained weights if specified
     if args.load:
@@ -224,7 +224,7 @@ def main() -> None:
     train_data = text_data[:split_idx]
     val_data = text_data[split_idx:]
 
-    train_loader = create_mlx_dataloader(
+    train_loader = create_gpt_dataloader(
         train_data,
         batch_size=batch_size,
         max_length=GPT_CONFIG_124M["context_length"],
@@ -233,7 +233,7 @@ def main() -> None:
         shuffle=True,
     )
 
-    val_loader = create_mlx_dataloader(
+    val_loader = create_gpt_dataloader(
         val_data,
         batch_size=batch_size,
         max_length=GPT_CONFIG_124M["context_length"],
