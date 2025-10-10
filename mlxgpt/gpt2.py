@@ -1,6 +1,6 @@
 import argparse
 import mlx.core as mx
-from mlx.model import GPTModel, create_gpt_model
+from mlxgpt.model import GPTModel, create_gpt_model
 import tiktoken
 from typing import Tuple, Optional
 

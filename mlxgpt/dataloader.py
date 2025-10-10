@@ -5,23 +5,21 @@ from typing import Iterator, Tuple, Optional, Callable
 
 class MLXDataLoader:
     def __init__(self, dataset: mdx.Buffer, sample_transform_fn: Optional[Callable[[dict], dict]] = None, input_key: str = "input", target_key: str = "label", batch_size: int = 1, shuffle: bool = False,
-                 drop_last: bool = False):
-        self.buffer = dataset
+                 drop_last: bool = False, pad: dict[str, float] = {}):
         self.batch_size = batch_size
-        self.shuffle = shuffle
+        buffer = dataset
+        if sample_transform_fn is not None:
+            buffer = buffer.sample_transform(sample_transform_fn)
+        buffer = buffer.shuffle() if shuffle else buffer
+        buffer = buffer.batch(batch_size, pad=pad) if batch_size > 1 else buffer
+        self.buffer = buffer
         self.drop_last = drop_last
         self.input_key = input_key
         self.target_key = target_key
-        self.sample_transform_fn = sample_transform_fn
 
     def __iter__(self) -> Iterator[Tuple[mx.array, mx.array]]:
         # Use the buffer for efficient streaming and batching
-        buffer = self.buffer
-        if self.sample_transform_fn is not None:
-            buffer = buffer.sample_transform(self.sample_transform_fn)
-        buffer = buffer.shuffle() if self.shuffle else buffer
-        stream = buffer.to_stream().batch(self.batch_size)
-        for batch in stream:
+        for batch in self.buffer.to_stream():
             if self.drop_last and batch[self.input_key].shape[0] < self.batch_size:
                 break
             yield mx.array(batch[self.input_key]), mx.array(batch[self.target_key])
@@ -29,12 +27,10 @@ class MLXDataLoader:
     def __len__(self) -> int:
         """Return number of batches."""
         dataset_size = self.buffer.size()
-        if self.drop_last:
-            return dataset_size // self.batch_size
-        else:
-            return (dataset_size + self.batch_size - 1) // self.batch_size
+        return dataset_size - 1 if self.drop_last and self.buffer[-1][self.input_key].shape[0] < self.batch_size  else dataset_size
 
-PAD_TOKEN_ID = 50256  # GPT-2's padding token ID
+
+tokenizer = tiktoken.get_encoding("gpt2")
 
 
 def create_gpt_dataloader(txt: str, batch_size: int = 4, max_length: int = 256,
@@ -57,8 +53,6 @@ def create_gpt_dataloader(txt: str, batch_size: int = 4, max_length: int = 256,
     Returns:
         MLXDataLoader: A data loader that yields batches of (input_ids, target_ids) as MLX arrays.
     """
-    # Initialize the tokenizer
-    tokenizer = tiktoken.get_encoding("gpt2")
 
     # Tokenize the entire text
     token_ids = mx.array(tokenizer.encode(txt, allowed_special={"<|endoftext|>"}))
@@ -86,7 +80,7 @@ def create_gpt_dataloader(txt: str, batch_size: int = 4, max_length: int = 256,
     )
 
 
-def create_spam_dataset(csv_file: str, tokenizer: tiktoken.Encoding, max_length: Optional[int] = None, pad_token_id: int = PAD_TOKEN_ID) -> Tuple[mdx.Buffer, int]:
+def create_spam_dataset(csv_file: str, tokenizer: tiktoken.Encoding, max_length: Optional[int] = None, pad_token_id: int = tokenizer.eot_token) -> Tuple[mdx.Buffer, int]:
     """
     Create a spam dataset buffer from a CSV file.
 
@@ -139,8 +133,8 @@ if __name__ == "__main__":
 
     def decode_text(token_list: list[int]) -> bytes:
         """Helper function to decode tokens to text"""
-        return tokenizer.decode(token_list[:token_list.index(PAD_TOKEN_ID)]
-                                if PAD_TOKEN_ID in token_list else token_list).encode(encoding='utf-8')
+        return tokenizer.decode(token_list[:token_list.index(tokenizer.eot_token)]
+                                if tokenizer.eot_token in token_list else token_list).encode(encoding='utf-8')
 
     s = train_buffer.key_transform("input", lambda x: len(decode_text(x.tolist())), "length").to_stream()
     for i in range(5):

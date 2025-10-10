@@ -1,15 +1,15 @@
 import argparse
-from dataloader import create_gpt_dataloader
 from datetime import datetime
 from functools import partial
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 import mlx.utils as utils
-from model import GPTModel, GPTConfig
+from mlxgpt.dataloader import create_gpt_dataloader, MLXDataLoader
+from mlxgpt.model import GPTModel, GPTConfig
 import tiktoken
 import time
-from typing import Optional, Any
+from typing import Optional
 
 def text_to_token_ids(text: str, tokenizer: tiktoken.Encoding) -> mx.array:
     encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
@@ -52,7 +52,7 @@ def calc_loss_batch(model: nn.Module, input_batch: mx.array, target_batch: mx.ar
     loss = nn.losses.cross_entropy(logits.flatten(0, 1), target_batch.flatten(), reduction="mean")
     return loss
 
-def calc_loss_loader(model: nn.Module, data_loader: Any, num_batches: Optional[int] = None) -> float:
+def calc_loss_loader(model: nn.Module, data_loader: MLXDataLoader, num_batches: Optional[int] = None) -> float:
     total_loss = 0.
     if len(data_loader) == 0:
         return float("nan")
@@ -73,8 +73,8 @@ def calc_loss_loader(model: nn.Module, data_loader: Any, num_batches: Optional[i
 
 def train_model_simple(
     model: nn.Module,
-    train_loader: Any,
-    val_loader: Any,
+    train_loader: MLXDataLoader,
+    val_loader: MLXDataLoader,
     optimizer: optim.Optimizer,
     num_epochs: int,
     eval_freq: int,
@@ -139,8 +139,8 @@ def train_model_simple(
 
 def evaluate_model(
     model: nn.Module,
-    train_loader: Any,
-    val_loader: Any,
+    train_loader: MLXDataLoader,
+    val_loader: MLXDataLoader,
     eval_iter: int
 ) -> tuple[float, float]:
     model.eval()
