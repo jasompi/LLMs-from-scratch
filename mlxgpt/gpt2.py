@@ -1,10 +1,11 @@
 import argparse
 import mlx.core as mx
+import mlx.nn as nn
 from mlxgpt.model import GPTModel, create_gpt_model
 import tiktoken
 from typing import Tuple, Optional
 
-def generate_text_simple(model, idx, max_new_tokens, context_size):
+def generate_text_simple(model: nn.Module, idx: mx.array, max_new_tokens: int, context_size: int) -> mx.array:
     for _ in range(max_new_tokens):
         idx_cond = idx[:, -context_size:]
         logits = model(idx_cond)

@@ -1,51 +1,17 @@
 import argparse
 from datetime import datetime
-from functools import partial
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 import mlx.utils as utils
 from mlxgpt.dataloader import create_gpt_dataloader, MLXDataLoader
 from mlxgpt.model import GPTModel, GPTConfig
+from mlxgpt.gpt2 import generate_text_simple, text_to_token_ids, token_ids_to_text
 import tiktoken
 import time
 from typing import Optional
-
-def text_to_token_ids(text: str, tokenizer: tiktoken.Encoding) -> mx.array:
-    encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
-    encoded_tensor = mx.expand_dims(mx.array(encoded), axis=0)  # add batch dimension
-    return encoded_tensor
-
-def token_ids_to_text(token_ids: mx.array, tokenizer: tiktoken.Encoding) -> str:
-    flat = token_ids.squeeze(0) # remove batch dimension
-    return tokenizer.decode(flat.tolist())
-
-def generate_text_simple(model: nn.Module, idx: mx.array, max_new_tokens: int, context_size: int) -> mx.array:
-    # idx is (batch, n_tokens) array of indices in the current context
-    for _ in range(max_new_tokens):
-        
-        # Crop current context if it exceeds the supported context size
-        # E.g., if LLM supports only 5 tokens, and the context size is 10
-        # then only the last 5 tokens are used as context
-        idx_cond = idx[:, -context_size:]
-        
-        # Get the predictions
-        logits = model(idx_cond)
-        
-        # Focus only on the last time step
-        # (batch, n_tokens, vocab_size) becomes (batch, vocab_size)
-        logits = logits[:, -1, :]  
-
-        # Apply softmax to get probabilities
-        probas = mx.softmax(logits, axis=-1)  # (batch, vocab_size)
-
-        # Get the idx of the vocab entry with the highest probability value
-        idx_next = mx.argmax(probas, axis=-1, keepdims=True)  # (batch, 1)
-
-        # Append sampled index to the running sequence
-        idx = mx.concatenate([idx, idx_next], axis=1)  # (batch, n_tokens+1)
-
-    return idx
 
 def calc_loss_batch(model: nn.Module, input_batch: mx.array, target_batch: mx.array) -> mx.array:
     logits = model(input_batch)
@@ -70,6 +36,26 @@ def calc_loss_loader(model: nn.Module, data_loader: MLXDataLoader, num_batches: 
         else:
             break
     return total_loss / num_batches
+
+def plot_losses(epochs_seen, tokens_seen, train_losses, val_losses):
+    fig, ax1 = plt.subplots(figsize=(5, 3))
+
+    # Plot training and validation loss against epochs
+    ax1.plot(epochs_seen, train_losses, label="Training loss")
+    ax1.plot(epochs_seen, val_losses, linestyle="-.", label="Validation loss")
+    ax1.set_xlabel("Epochs")
+    ax1.set_ylabel("Loss")
+    ax1.legend(loc="upper right")
+    ax1.xaxis.set_major_locator(MaxNLocator(integer=True))  # only show integer labels on x-axis
+
+    # Create a second x-axis for tokens seen
+    ax2 = ax1.twiny()  # Create a second x-axis that shares the same y-axis
+    ax2.plot(tokens_seen, train_losses, alpha=0)  # Invisible plot for aligning ticks
+    ax2.set_xlabel("Tokens seen")
+
+    fig.tight_layout()  # Adjust layout to make room
+    plt.savefig("loss-plot.pdf")
+    plt.show()
 
 def train_model_simple(
     model: nn.Module,
@@ -181,6 +167,8 @@ def main() -> None:
                         help="Compile the training step for faster execution")
     parser.add_argument("-i", "--input", type=str, default="the-verdict.txt",
                         help="Input text file for training data (default: the-verdict.txt)")
+    parser.add_argument("-p", "--plot", action="store_true",
+                        help="Plot training and validation losses after training")
 
     args = parser.parse_args()
 
@@ -244,7 +232,7 @@ def main() -> None:
 
     if args.training:
         # Training mode
-        optimizer = optim.AdamW(learning_rate=0.0004, weight_decay=0.1)
+        optimizer = optim.AdamW(learning_rate=0.0001, weight_decay=0.01)
 
         # Default to 20 epochs if not specified
         num_epochs = args.training if args.training is not None else 20
@@ -267,6 +255,12 @@ def main() -> None:
         end_time = time.time()
         execution_time_minutes = (end_time - start_time) / 60
         print(f"Training completed in {execution_time_minutes:.2f} minutes.")
+
+        # Plot losses if requested and evaluation was performed during training
+        if args.plot and train_losses:
+            epochs_tensor = mx.linspace(0, num_epochs, len(train_losses))
+            examples_seen_tensor = mx.linspace(0, tokens_seen[-1], len(train_losses))
+            plot_losses(epochs_tensor, examples_seen_tensor, train_losses, val_losses)
 
         # Determine save filename
         if args.save:
