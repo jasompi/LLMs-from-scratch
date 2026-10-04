@@ -114,7 +114,7 @@ def train_model_simple(
                         f"Train loss {train_loss:.3f}, Val loss {val_loss:.3f}")
             else:
                 if global_step % 50 == 0:
-                    print(f"Ep {epoch+1} (Step {global_step:06d}): Train loss {loss:.3f}");
+                    print(f"Ep {epoch+1} (Step {global_step:06d}): Train loss {loss:.3f}")
 
         # Print a sample text after each epoch if start_context is provided
         if start_context:
